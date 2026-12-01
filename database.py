@@ -95,11 +95,10 @@ class Database:
         # Параметры передаются отдельно от SQL; поиск не исполняет введённый текст.
         query = '''SELECT o.*, t.name AS technician FROM orders o
                    LEFT JOIN technicians t ON t.id=o.technician_id
-                   WHERE (instr(lower(o.customer),lower(?)) OR instr(lower(o.device),lower(?))
+                   WHERE (instr(casefold(o.customer),casefold(?)) OR instr(casefold(o.device),casefold(?))
                    OR instr(CAST(o.id AS TEXT),?))'''
         # SQLite lower() ограничен ASCII, поэтому регистр Unicode обрабатываем в Python.
         self.connection.create_function('casefold', 1, lambda value: value.casefold())
-        query = query.replace('lower(', 'casefold(')
         params = [search.strip()] * 3
         if status != 'Все':
             query += ' AND o.status=?'
