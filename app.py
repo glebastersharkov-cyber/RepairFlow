@@ -44,6 +44,9 @@ class RepairFlow:
         style.configure('Accent.TButton', background=ACCENT, foreground=WHITE)
         style.map('Accent.TButton', background=[('disabled', '#c4cdd7'), ('active', '#174e83')],
                   foreground=[('disabled', '#657487')])
+        style.configure('Danger.TButton', foreground='#a12626')
+        style.map('Danger.TButton', foreground=[('disabled', '#8995a2')],
+                  background=[('active', '#fbe5e5')])
         style.configure('Treeview', background=WHITE, fieldbackground=WHITE, rowheight=36,
                         borderwidth=0, font=('Arial', 11))
         style.configure('Treeview.Heading', background='#dce6f1', padding=8, font=('Arial', 10, 'bold'))
@@ -101,6 +104,9 @@ class RepairFlow:
         self.detail_button.pack(side='left')
         self.advance_button = ttk.Button(actions, text='Следующий этап', style='Accent.TButton', command=self.advance)
         self.advance_button.pack(side='left', padx=10)
+        self.delete_button = ttk.Button(actions, text='Удалить заявку', style='Danger.TButton',
+                                        command=self.delete_order, state='disabled')
+        self.delete_button.pack(side='left')
         self.total_label = ttk.Label(actions, text='')
         self.total_label.pack(side='right')
         tk.Label(body, textvariable=self.feedback, bg=BG, fg=MUTED, anchor='w', font=('Arial', 11)).pack(fill='x')
@@ -140,11 +146,14 @@ class RepairFlow:
         self.detail_button.configure(state='normal' if order_id is not None else 'disabled')
         label = 'Следующий этап'
         enabled = False
+        can_delete = False
         if order_id is not None:
             status = self.db.get(order_id)['status']
             label = {'Принята': 'Назначить мастера', 'В ремонте': 'Отметить готовность',
                      'Готова': 'Выдать клиенту', 'Выдана': 'Заявка завершена'}[status]
             enabled = status != 'Выдана'
+            can_delete = status == 'Выдана'
+        self.delete_button.configure(state='normal' if can_delete else 'disabled')
         self.advance_button.configure(text=label, state='normal' if enabled else 'disabled')
 
     def reset_filters(self):
@@ -237,6 +246,31 @@ class RepairFlow:
         self.feedback.set(f'Заявка №{order_id}: {status}. Изменение сохранено.')
         return True
 
+    def delete_order(self):
+        # Подтверждение обязательно: восстановление удалённой заявки не предусмотрено.
+        order_id = self.selected_id()
+        if order_id is None:
+            return
+        try:
+            order = self.db.get(order_id)
+            if order['status'] != 'Выдана':
+                raise ValueError('Удалить можно только выданную заявку.')
+            confirmed = messagebox.askyesno(
+                'Удаление заявки',
+                f'Удалить заявку №{order_id} ({order["device"]})?\n\n'
+                'Заявка и история изменений будут удалены без возможности восстановления.',
+                icon='warning', default='no', parent=self.root)
+            if not confirmed:
+                self.feedback.set('Удаление отменено.')
+                return
+            self.db.delete_order(order_id)
+        except (ValueError, sqlite3.Error) as exc:
+            messagebox.showerror('Удаление не выполнено', str(exc) if isinstance(exc, ValueError)
+                                 else 'Проверьте доступ к базе данных.', parent=self.root)
+            return
+        self.refresh()
+        self.feedback.set(f'Заявка №{order_id} удалена.')
+
     def details(self):
         order_id = self.selected_id()
         if order_id is None:
@@ -258,7 +292,9 @@ class RepairFlow:
         messagebox.showinfo('Как пользоваться RepairFlow',
             '1. Создайте заявку (Ctrl+N).\n2. Найдите её по номеру, клиенту или устройству (Ctrl+F).\n'
             '3. Выберите заявку и назначьте мастера.\n4. Отметьте готовность и выдачу.\n'
-            '5. Откройте карточку для просмотра истории.\n6. Щёлкните заголовок столбца для сортировки.\nEsc закрывает формы без сохранения.', parent=self.root)
+            '5. Откройте карточку для просмотра истории.\n6. Щёлкните заголовок столбца для сортировки.\n'
+            '7. Выберите выданную заявку, нажмите «Удалить заявку» и подтвердите удаление.\n'
+            'Esc закрывает формы без сохранения.', parent=self.root)
 
     def close(self):
         self.db.close()

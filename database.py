@@ -72,7 +72,7 @@ class Database:
         return row
 
     def advance(self, order_id, technician_id=None):
-        # Разрешён только следующий этап; завершённые заявки неизменяемы.
+        # Разрешён только следующий этап; для выданной заявки смена статуса запрещена.
         with self.connection:
             order = self.get(order_id)
             index = STATUSES.index(order['status'])
@@ -90,6 +90,16 @@ class Database:
                                     (next_status, assigned, order_id))
             self._log(order_id, f'Статус: {next_status}' + (f' / {technician["name"]}' if index == 0 else ''))
         return next_status
+
+    def delete_order(self, order_id):
+        # Блокируем запись до проверки статуса и удаляем историю в той же транзакции.
+        with self.connection:
+            self.connection.execute('BEGIN IMMEDIATE')
+            order = self.get(order_id)
+            if order['status'] != 'Выдана':
+                raise ValueError('Удалить можно только выданную заявку.')
+            self.connection.execute('DELETE FROM history WHERE order_id=?', (order_id,))
+            self.connection.execute('DELETE FROM orders WHERE id=?', (order_id,))
 
     def list_orders(self, search='', status='Все', sort_by='id', descending=True):
         # Параметры передаются отдельно от SQL; поиск не исполняет введённый текст.

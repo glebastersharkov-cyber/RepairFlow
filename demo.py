@@ -4,7 +4,8 @@ from database import Database
 
 
 def seed(db):
-    if db.list_orders():
+    # Не восстанавливаем демонстрационные записи после их удаления.
+    if db.connection.execute("SELECT 1 FROM sqlite_sequence WHERE name='orders'").fetchone():
         return
     samples = [
         ('Клиент 001', 'Ноутбук Acer', 'Не загружается система', 3),

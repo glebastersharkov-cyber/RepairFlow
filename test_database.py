@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from database import Database
+from demo import seed
 
 
 class DatabaseTests(unittest.TestCase):
@@ -61,6 +62,45 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual([r['id'] for r in self.db.list_orders(sort_by='customer', descending=False)], [second, first])
         self.assertEqual([r['id'] for r in self.db.list_orders(sort_by='customer')], [first, second])
         self.assertEqual(len(self.db.list_orders(sort_by='technician')), 2)
+
+    def test_delete_issued_order_and_history(self):
+        order = self.create()
+        other = self.create()
+        master = self.db.technicians()[0]['id']
+        for _ in range(3):
+            self.db.advance(order, master)
+        self.db.delete_order(order)
+        self.assertEqual(self.db.history(order), [])
+        self.assertEqual(self.db.counts()['Выдана'], 0)
+        self.assertEqual([r['id'] for r in self.db.list_orders()], [other])
+        self.db.close()
+        self.db = Database(self.path)
+        with self.assertRaises(ValueError):
+            self.db.get(order)
+        self.assertEqual(self.db.history(order), [])
+
+    def test_delete_rejects_unfinished_and_missing(self):
+        order = self.create()
+        master = self.db.technicians()[0]['id']
+        for status in ('Принята', 'В ремонте', 'Готова'):
+            self.assertEqual(self.db.get(order)['status'], status)
+            history = self.db.history(order)
+            with self.assertRaises(ValueError):
+                self.db.delete_order(order)
+            self.assertEqual(self.db.history(order), history)
+            self.db.advance(order, master)
+        self.db.delete_order(order)
+        with self.assertRaises(ValueError):
+            self.db.delete_order(order)
+
+    def test_demo_does_not_restore_deleted_orders(self):
+        seed(self.db)
+        for row in self.db.list_orders():
+            while self.db.get(row['id'])['status'] != 'Выдана':
+                self.db.advance(row['id'], self.db.technicians()[0]['id'])
+            self.db.delete_order(row['id'])
+        seed(self.db)
+        self.assertEqual(self.db.list_orders(), [])
 
     def test_persistence(self):
         order = self.create()
