@@ -81,7 +81,7 @@ class RepairFlow:
         table_frame = ttk.Frame(body)
         table_frame.pack(fill='both', expand=True)
         columns = ('id', 'customer', 'device', 'technician', 'status', 'date')
-        self.tree = ttk.Treeview(table_frame, columns=columns, show='headings', selectmode='browse')
+        self.tree = ttk.Treeview(table_frame, columns=columns, show='headings', selectmode='browse', height=6)
         for key, title, width in zip(columns, ('№','Клиент','Устройство','Мастер','Статус','Создана'),
                                      (55, 180, 215, 145, 145, 165)):
             self.tree.heading(key, text=title)
