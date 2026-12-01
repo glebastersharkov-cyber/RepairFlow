@@ -18,6 +18,8 @@ class RepairFlow:
         self.db = database
         self.search = tk.StringVar()
         self.filter = tk.StringVar(value='Все')
+        self.sort_by = 'id'
+        self.descending = True
         self.feedback = tk.StringVar(value='Выберите заявку или создайте новую.')
         self.stats = {status: tk.StringVar(value='0') for status in STATUSES}
         root.title('RepairFlow | Сервисная мастерская')
@@ -84,7 +86,7 @@ class RepairFlow:
         self.tree = ttk.Treeview(table_frame, columns=columns, show='headings', selectmode='browse', height=6)
         for key, title, width in zip(columns, ('№','Клиент','Устройство','Мастер','Статус','Создана'),
                                      (55, 180, 215, 145, 145, 165)):
-            self.tree.heading(key, text=title)
+            self.tree.heading(key, text=title, command=lambda key=key: self.sort_orders(key))
             self.tree.column(key, width=width, minwidth=45, anchor='w', stretch=key != 'id')
         scroll = ttk.Scrollbar(table_frame, orient='vertical', command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
@@ -103,6 +105,12 @@ class RepairFlow:
         self.total_label.pack(side='right')
         tk.Label(body, textvariable=self.feedback, bg=BG, fg=MUTED, anchor='w', font=('Arial', 11)).pack(fill='x')
 
+    def sort_orders(self, column):
+        # Повторный щелчок по заголовку меняет направление сортировки.
+        self.descending = not self.descending if self.sort_by == column else False
+        self.sort_by = column
+        self.refresh()
+
     def selected_id(self):
         selected = self.tree.selection()
         return int(selected[0]) if selected else None
@@ -111,7 +119,11 @@ class RepairFlow:
         if selected_id is None:
             selected_id = self.selected_id()
         self.tree.delete(*self.tree.get_children())
-        orders = self.db.list_orders(self.search.get(), self.filter.get())
+        orders = self.db.list_orders(self.search.get(), self.filter.get(), self.sort_by, self.descending)
+        for key, title in zip(('id', 'customer', 'device', 'technician', 'status', 'date'),
+                              ('№', 'Клиент', 'Устройство', 'Мастер', 'Статус', 'Создана')):
+            arrow = (' ▼' if self.descending else ' ▲') if self.sort_by == key else ''
+            self.tree.heading(key, text=title + arrow)
         for i, order in enumerate(orders):
             self.tree.insert('', 'end', iid=str(order['id']), values=(order['id'], order['customer'],
                 order['device'], order['technician'] or 'Не назначен', order['status'], order['created_at']),
@@ -246,7 +258,7 @@ class RepairFlow:
         messagebox.showinfo('Как пользоваться RepairFlow',
             '1. Создайте заявку (Ctrl+N).\n2. Найдите её по номеру, клиенту или устройству (Ctrl+F).\n'
             '3. Выберите заявку и назначьте мастера.\n4. Отметьте готовность и выдачу.\n'
-            '5. Откройте карточку для просмотра истории.\nEsc закрывает формы без сохранения.', parent=self.root)
+            '5. Откройте карточку для просмотра истории.\n6. Щёлкните заголовок столбца для сортировки.\nEsc закрывает формы без сохранения.', parent=self.root)
 
     def close(self):
         self.db.close()

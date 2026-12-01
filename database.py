@@ -91,7 +91,7 @@ class Database:
             self._log(order_id, f'Статус: {next_status}' + (f' / {technician["name"]}' if index == 0 else ''))
         return next_status
 
-    def list_orders(self, search='', status='Все'):
+    def list_orders(self, search='', status='Все', sort_by='id', descending=True):
         # Параметры передаются отдельно от SQL; поиск не исполняет введённый текст.
         query = '''SELECT o.*, t.name AS technician FROM orders o
                    LEFT JOIN technicians t ON t.id=o.technician_id
@@ -103,7 +103,13 @@ class Database:
         if status != 'Все':
             query += ' AND o.status=?'
             params.append(status)
-        return self.connection.execute(query + ' ORDER BY o.id DESC', params).fetchall()
+        # Разрешённые выражения сортировки заданы явно, а не берутся из ввода.
+        sort_columns = {'id': 'o.id', 'customer': 'casefold(o.customer)',
+                        'device': 'casefold(o.device)', 'technician': "casefold(COALESCE(t.name, ''))",
+                        'status': 'o.status', 'date': 'o.created_at'}
+        column = sort_columns.get(sort_by, 'o.id')
+        direction = 'DESC' if descending else 'ASC'
+        return self.connection.execute(f'{query} ORDER BY {column} {direction}, o.id DESC', params).fetchall()
 
     def counts(self):
         counts = dict.fromkeys(STATUSES, 0)

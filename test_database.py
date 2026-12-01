@@ -55,6 +55,13 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(len(self.db.list_orders("' OR 1=1 --")), 0)
         self.assertEqual(self.db.counts()['В ремонте'], 1)
 
+    def test_sorting(self):
+        first = self.db.create('Яна', 'ПК', 'Сбой')
+        second = self.db.create('анна', 'ПК', 'Сбой')
+        self.assertEqual([r['id'] for r in self.db.list_orders(sort_by='customer', descending=False)], [second, first])
+        self.assertEqual([r['id'] for r in self.db.list_orders(sort_by='customer')], [first, second])
+        self.assertEqual(len(self.db.list_orders(sort_by='technician')), 2)
+
     def test_persistence(self):
         order = self.create()
         self.db.close()
